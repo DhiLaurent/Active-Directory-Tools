@@ -22,9 +22,7 @@ WRITE_DACL_MASK = 0x00040000
 WRITE_OWNER_MASK = 0x00080000
 
 FORCE_CHANGE_PASSWORD_GUID = "00299570-246d-11d0-a768-00aa006e0529"
-
 SELF_MEMBERSHIP_GUID = "bf9679c0-0de6-11d0-a285-00aa003049e2"
-
 SERVICE_PRINCIPAL_NAME_GUID = "f3a64788-5306-11d1-a9c5-0000f80367c1"
 
 PRIVILEGED_DOMAIN_RIDS = {
@@ -51,8 +49,6 @@ IGNORED_SOURCE_SIDS = {
     "S-1-5-18",
     "S-1-5-19",
     "S-1-5-20",
-    "S-1-5-32-545",
-    "S-1-5-32-546",
 }
 
 WELL_KNOWN_SIDS = {
@@ -74,6 +70,20 @@ WELL_KNOWN_SIDS = {
     "S-1-5-32-550": "Print Operators",
     "S-1-5-32-551": "Backup Operators",
     "S-1-5-32-552": "Replicators",
+    "S-1-5-32-555": "Remote Desktop Users",
+    "S-1-5-32-556": "Network Configuration Operators",
+    "S-1-5-32-561": "Terminal Server License Servers",
+    "S-1-5-32-562": "Distributed COM Users",
+    "S-1-5-32-568": "IIS_IUSRS",
+    "S-1-5-32-569": "Cryptographic Operators",
+    "S-1-5-32-573": "Event Log Readers",
+    "S-1-5-32-574": "Cert Publishers",
+    "S-1-5-32-575": "RDS Remote Access Servers",
+    "S-1-5-32-576": "RDS Endpoint Servers",
+    "S-1-5-32-577": "RDS Management Servers",
+    "S-1-5-32-578": "Hyper-V Administrators",
+    "S-1-5-32-579": "Access Control Assistance Operators",
+    "S-1-5-32-580": "Remote Management Users",
 }
 
 PRIVILEGED_GROUP_NAMES = {
@@ -136,6 +146,8 @@ class NXCModule:
 
         self.finding_cache = {}
         self.owner_cache = {}
+
+        self.security_descriptor_cache = {}
 
         self.objects_analyzed = 0
 
@@ -204,13 +216,28 @@ class NXCModule:
 
             self._timed("Object indexing", self._index_objects)
             self._timed("Domain SID discovery", self._get_domain_sid)
-            self._timed("Descriptor SID collection", self._collect_descriptor_sids)
+            self._timed(
+                "Descriptor SID collection",
+                self._collect_descriptor_sids
+            )
             self._timed("SID resolution", self._resolve_sids_in_batches)
-            self._timed("Membership DN resolution", self._resolve_missing_membership_dns)
-            self._timed("Membership graph construction", self._build_membership_graph)
-            self._timed("Privileged group identification", self._load_privileged_groups)
+            self._timed(
+                "Membership DN resolution",
+                self._resolve_missing_membership_dns
+            )
+            self._timed(
+                "Membership graph construction",
+                self._build_membership_graph
+            )
+            self._timed(
+                "Privileged group identification",
+                self._load_privileged_groups
+            )
 
-            self._log_time("Directory indexing and SID resolution", start)
+            self._log_time(
+                "Directory indexing and SID resolution",
+                start
+            )
 
             start = time.time()
             self._analyze_objects()
@@ -531,8 +558,40 @@ class NXCModule:
             "Domain SID was not found in collected objects."
         )
 
+    def _descriptor_cache_key(self, entry):
+        dn = entry.get("distinguishedName")
+
+        if dn:
+            return str(dn).lower()
+
+        return str(id(entry))
+
+    def _get_security_descriptor(self, entry):
+        raw_sd = entry.get("nTSecurityDescriptor")
+
+        if not raw_sd:
+            return None
+
+        cache_key = self._descriptor_cache_key(entry)
+
+        if cache_key in self.security_descriptor_cache:
+            return self.security_descriptor_cache[cache_key]
+
+        try:
+            descriptor = ldaptypes.SR_SECURITY_DESCRIPTOR(
+                data=raw_sd
+            )
+        except Exception:
+            self.security_descriptor_cache[cache_key] = None
+            raise
+
+        self.security_descriptor_cache[cache_key] = descriptor
+        return descriptor
+
     def _collect_descriptor_sids(self):
         discovered = set()
+        descriptors_processed = 0
+        aces_processed = 0
 
         for entry in self.objects:
             raw_sd = entry.get("nTSecurityDescriptor")
@@ -541,9 +600,12 @@ class NXCModule:
                 continue
 
             try:
-                sd = ldaptypes.SR_SECURITY_DESCRIPTOR(
-                    data=raw_sd
-                )
+                sd = self._get_security_descriptor(entry)
+
+                if not sd:
+                    continue
+
+                descriptors_processed += 1
 
                 owner_sid = self._get_owner_sid(sd)
 
@@ -556,6 +618,8 @@ class NXCModule:
                     continue
 
                 for ace in dacl["Data"]:
+                    aces_processed += 1
+
                     try:
                         if ace["TypeName"] not in (
                             "ACCESS_ALLOWED_ACE",
@@ -587,6 +651,14 @@ class NXCModule:
                 )
 
         self.sids_discovered = discovered
+
+        self.context.log.debug(
+            "Descriptor processing: {} descriptors, {} ACEs, {} unique SIDs.".format(
+                descriptors_processed,
+                aces_processed,
+                len(discovered),
+            )
+        )
 
     def _get_sid_from_ace(self, ace):
         try:
@@ -755,9 +827,7 @@ class NXCModule:
 
             except Exception as e:
                 self.context.log.debug(
-                    "Group DN batch lookup failed: {}".format(
-                        e
-                    )
+                    "Group DN batch lookup failed: {}".format(e)
                 )
 
     def _build_membership_graph(self):
@@ -899,6 +969,12 @@ class NXCModule:
         sid = self._normalize_sid(sid)
 
         if sid in IGNORED_SOURCE_SIDS:
+            return True
+
+        # Filter applies only to the ACE trustee / owner (Source).
+        # Never apply this check to the target directory object.
+        # All BUILTIN domain principals use the S-1-5-32 namespace.
+        if sid and sid.upper().startswith("S-1-5-32-"):
             return True
 
         if source:
@@ -1057,11 +1133,10 @@ class NXCModule:
             entry.get("objectSid")
         )
 
-        security_descriptor = (
-            ldaptypes.SR_SECURITY_DESCRIPTOR(
-                data=raw_sd
-            )
-        )
+        security_descriptor = self._get_security_descriptor(entry)
+
+        if not security_descriptor:
+            return
 
         self.objects_analyzed += 1
 
