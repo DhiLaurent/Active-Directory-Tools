@@ -1,5 +1,6 @@
+
 from impacket.ldap import ldaptypes
-from impacket.ldap.ldapasn1 import SDFlagsControl
+from impacket.ldap.ldapasn1 import SDFlagsControl, SimplePagedResultsControl
 from impacket.uuid import bin_to_string
 
 from nxc.helpers.misc import CATEGORY
@@ -41,6 +42,12 @@ PRIVILEGED_DOMAIN_RIDS = {
 }
 
 
+DEFAULT_IGNORED_PRINCIPALS = {
+    "organization management",
+    "exchange trusted subsystem",
+}
+
+
 GENERIC_ALL_MASK = 0x000F01FF
 GENERIC_WRITE_MASK = 0x00020028
 GENERIC_WRITE_COMPAT_MASK = 0x00000028
@@ -73,16 +80,27 @@ class NXCModule:
         self.domain_sid = None
         self.objects_analyzed = 0
         self.findings = 0
+        self.ignore_principals = set(DEFAULT_IGNORED_PRINCIPALS)
+        self.finding_cache = {}
 
     def options(self, context, module_options):
-        pass
+        ignored = module_options.get("IGNORE")
+
+        if ignored is not None:
+            self.ignore_principals = {
+                name.strip().lower()
+                for name in ignored.split(",")
+                if name.strip()
+            }
 
     def on_login(self, context, connection):
         self.context = context
         self.connection = connection
 
         self.context.log.highlight("[*] Interesting ACLs - Active Directory")
-        self.context.log.highlight("[*] Enumerating objects and analyzing explicit DACL permissions...")
+        self.context.log.highlight(
+            "[*] Enumerating objects and analyzing explicit DACL permissions..."
+        )
 
         try:
             self._get_domain_sid()
@@ -92,10 +110,16 @@ class NXCModule:
             self.context.log.debug(f"Exception: {e}")
             return
 
+        self._print_findings()
+
         self.context.log.highlight("")
         self.context.log.highlight("[*] Scan completed.")
-        self.context.log.highlight(f"    Objects analyzed : {self.objects_analyzed}")
-        self.context.log.highlight(f"    Findings         : {self.findings}")
+        self.context.log.highlight(
+            f"    Objects analyzed : {self.objects_analyzed}"
+        )
+        self.context.log.highlight(
+            f"    Findings         : {self.findings}"
+        )
 
     def _get_domain_sid(self):
         try:
@@ -111,11 +135,15 @@ class NXCModule:
 
                 if sid:
                     self.domain_sid = str(sid)
-                    self.context.log.debug(f"Domain SID: {self.domain_sid}")
+                    self.context.log.debug(
+                        f"Domain SID: {self.domain_sid}"
+                    )
                     return
 
         except Exception as e:
-            self.context.log.debug(f"Could not retrieve domain SID: {e}")
+            self.context.log.debug(
+                f"Could not retrieve domain SID: {e}"
+            )
 
     def _enumerate_objects(self):
         search_filter = (
@@ -136,26 +164,37 @@ class NXCModule:
                 "nTSecurityDescriptor",
             ],
             searchControls=[
-                SDFlagsControl(criticality=False, flags=0x04)
+                SDFlagsControl(criticality=False, flags=0x04),
+                SimplePagedResultsControl(
+                    criticality=True,
+                    size=1000,
+                ),
             ],
+            sizeLimit=0,
         )
 
         entries = parse_result_attributes(response)
 
-        self.context.log.debug(f"LDAP objects returned: {len(entries)}")
+        self.context.log.debug(
+            f"LDAP objects returned: {len(entries)}"
+        )
 
         for entry in entries:
             try:
                 self._cache_object(entry)
             except Exception as e:
-                self.context.log.debug(f"Could not cache object: {e}")
+                self.context.log.debug(
+                    f"Could not cache object: {e}"
+                )
 
         for entry in entries:
             try:
                 self._analyze_object(entry)
             except Exception as e:
                 target = entry.get("sAMAccountName", "UNKNOWN")
-                self.context.log.debug(f"Error analyzing {target}: {e}")
+                self.context.log.debug(
+                    f"Error analyzing {target}: {e}"
+                )
 
     def _cache_object(self, entry):
         sid = entry.get("objectSid")
@@ -195,7 +234,9 @@ class NXCModule:
         dacl = security_descriptor["Dacl"]
 
         if not dacl:
-            self.context.log.debug(f"No DACL found for {target}")
+            self.context.log.debug(
+                f"No DACL found for {target}"
+            )
             return
 
         self.objects_analyzed += 1
@@ -236,6 +277,11 @@ class NXCModule:
         if self._is_privileged(trustee_sid):
             return
 
+        source = self._resolve_sid(trustee_sid)
+
+        if source.lower() in self.ignore_principals:
+            return
+
         access_mask = ace["Ace"]["Mask"]["Mask"]
 
         permissions = self._get_interesting_permissions(
@@ -250,17 +296,24 @@ class NXCModule:
             access_mask,
         )
 
-        source = self._resolve_sid(trustee_sid)
-
-        self._print_finding(
-            source,
-            target,
+        key = (
+            trustee_sid,
             target_dn,
-            permissions,
-            object_guid,
+            object_guid or "",
         )
 
-        self.findings += 1
+        if key not in self.finding_cache:
+            self.finding_cache[key] = {
+                "source": source,
+                "target": target,
+                "target_dn": target_dn,
+                "permissions": set(),
+                "object_guid": object_guid,
+            }
+
+        self.finding_cache[key]["permissions"].update(
+            permissions
+        )
 
     def _get_interesting_permissions(self, access_mask):
         permissions = []
@@ -271,7 +324,8 @@ class NXCModule:
         generic_write = (
             (access_mask & GENERIC_WRITE_MASK) == GENERIC_WRITE_MASK
             or
-            (access_mask & GENERIC_WRITE_COMPAT_MASK) == GENERIC_WRITE_COMPAT_MASK
+            (access_mask & GENERIC_WRITE_COMPAT_MASK)
+            == GENERIC_WRITE_COMPAT_MASK
         )
 
         if generic_write:
@@ -336,6 +390,22 @@ class NXCModule:
 
         return False
 
+    def _print_findings(self):
+        for finding in self.finding_cache.values():
+            permissions = sorted(
+                finding["permissions"]
+            )
+
+            self._print_finding(
+                finding["source"],
+                finding["target"],
+                finding["target_dn"],
+                permissions,
+                finding["object_guid"],
+            )
+
+        self.findings = len(self.finding_cache)
+
     def _print_finding(
         self,
         source,
@@ -345,15 +415,31 @@ class NXCModule:
         object_guid,
     ):
         self.context.log.highlight("")
-        self.context.log.highlight("[+] Interesting Permission Found")
+        self.context.log.highlight(
+            "[+] Interesting Permission Found"
+        )
         self.context.log.highlight("")
-        self.context.log.highlight(f"    Source      : {source}")
-        self.context.log.highlight(f"    Target      : {target}")
-        self.context.log.highlight(f"    Permission  : {', '.join(permissions)}")
+        self.context.log.highlight(
+            f"    Source      : {source}"
+        )
+        self.context.log.highlight(
+            f"    Target      : {target}"
+        )
+        self.context.log.highlight(
+            f"    Permission  : {', '.join(permissions)}"
+        )
 
         if object_guid:
-            self.context.log.highlight(f"    Object      : {object_guid}")
+            self.context.log.highlight(
+                f"    Object      : {object_guid}"
+            )
 
-        self.context.log.highlight("    Access      : Allow")
-        self.context.log.highlight("    Inherited   : No")
-        self.context.log.highlight(f"    DN          : {target_dn}")
+        self.context.log.highlight(
+            "    Access      : Allow"
+        )
+        self.context.log.highlight(
+            "    Inherited   : No"
+        )
+        self.context.log.highlight(
+            f"    DN          : {target_dn}"
+        )
