@@ -1,4 +1,3 @@
-
 from impacket.ldap import ldaptypes
 from impacket.ldap.ldapasn1 import SDFlagsControl, SimplePagedResultsControl
 from impacket.uuid import bin_to_string
@@ -35,6 +34,16 @@ WELL_KNOWN_SIDS = {
 }
 
 
+DEFAULT_PRIVILEGED_SIDS = {
+    "S-1-5-18",
+    "S-1-5-32-544",
+    "S-1-5-32-548",
+    "S-1-5-32-549",
+    "S-1-5-32-550",
+    "S-1-5-32-551",
+}
+
+
 PRIVILEGED_DOMAIN_RIDS = {
     "512",
     "518",
@@ -42,11 +51,8 @@ PRIVILEGED_DOMAIN_RIDS = {
 }
 
 
-DEFAULT_IGNORED_PRINCIPALS = {
-    "organization management",
-    "exchange trusted subsystem",
-}
-
+FORCE_CHANGE_PASSWORD_GUID = "00299570-246d-11d0-a768-00aa006e0529"
+CONTROL_ACCESS_MASK = 0x00000100
 
 GENERIC_ALL_MASK = 0x000F01FF
 GENERIC_WRITE_MASK = 0x00020028
@@ -80,7 +86,8 @@ class NXCModule:
         self.domain_sid = None
         self.objects_analyzed = 0
         self.findings = 0
-        self.ignore_principals = set(DEFAULT_IGNORED_PRINCIPALS)
+        self.ignore_principals = set()
+        self.show_privileged = False
         self.finding_cache = {}
 
     def options(self, context, module_options):
@@ -93,6 +100,12 @@ class NXCModule:
                 if name.strip()
             }
 
+        show_privileged = module_options.get("SHOWPRIVILEGED", "false")
+
+        self.show_privileged = str(show_privileged).strip().lower() in (
+            "true", "1", "yes", "on"
+        )
+
     def on_login(self, context, connection):
         self.context = context
         self.connection = connection
@@ -101,6 +114,11 @@ class NXCModule:
         self.context.log.highlight(
             "[*] Enumerating objects and analyzing explicit DACL permissions..."
         )
+
+        if not self.show_privileged:
+            self.context.log.highlight(
+                "[*] Standard privileged principals are hidden (SHOWPRIVILEGED=true to show)"
+            )
 
         try:
             self._get_domain_sid()
@@ -274,7 +292,7 @@ class NXCModule:
         if trustee_sid == "S-1-5-10":
             return
 
-        if self._is_privileged(trustee_sid):
+        if not self.show_privileged and self._is_privileged(trustee_sid):
             return
 
         source = self._resolve_sid(trustee_sid)
@@ -285,7 +303,8 @@ class NXCModule:
         access_mask = ace["Ace"]["Mask"]["Mask"]
 
         permissions = self._get_interesting_permissions(
-            access_mask
+            access_mask,
+            ace,
         )
 
         if not permissions:
@@ -315,11 +334,19 @@ class NXCModule:
             permissions
         )
 
-    def _get_interesting_permissions(self, access_mask):
+    def _get_interesting_permissions(self, access_mask, ace):
         permissions = []
 
         if (access_mask & GENERIC_ALL_MASK) == GENERIC_ALL_MASK:
             return ["GenericAll"]
+
+        raw_guid = self._get_raw_object_guid(ace)
+
+        if access_mask & CONTROL_ACCESS_MASK:
+            if raw_guid == FORCE_CHANGE_PASSWORD_GUID:
+                permissions.append("ForceChangePassword")
+            elif not raw_guid:
+                permissions.append("AllExtendedRights")
 
         generic_write = (
             (access_mask & GENERIC_WRITE_MASK) == GENERIC_WRITE_MASK
@@ -339,11 +366,8 @@ class NXCModule:
 
         return permissions
 
-    def _get_object_guid(self, ace, access_mask):
+    def _get_raw_object_guid(self, ace):
         if ace["TypeName"] != "ACCESS_ALLOWED_OBJECT_ACE":
-            return None
-
-        if not (access_mask & OBJECT_SPECIFIC_MASK):
             return None
 
         object_flags = ace["Ace"]["Flags"]
@@ -354,11 +378,27 @@ class NXCModule:
         ):
             return None
 
-        guid = bin_to_string(
+        return bin_to_string(
             ace["Ace"]["ObjectType"]
-        ).lower()
+        ).strip("{}").lower()
 
-        return OBJECT_TYPES_GUID.get(guid, guid)
+    def _get_object_guid(self, ace, access_mask):
+        if ace["TypeName"] != "ACCESS_ALLOWED_OBJECT_ACE":
+            return None
+
+        if not (access_mask & OBJECT_SPECIFIC_MASK):
+            return None
+
+        guid = self._get_raw_object_guid(ace)
+
+        if not guid:
+            return None
+
+        return (
+            OBJECT_TYPES_GUID.get(guid)
+            or OBJECT_TYPES_GUID.get("{" + guid + "}")
+            or guid
+        )
 
     def _resolve_sid(self, sid):
         if sid in self.sid_cache:
@@ -370,13 +410,7 @@ class NXCModule:
         return sid
 
     def _is_privileged(self, sid):
-        if sid in (
-            "S-1-5-18",
-            "S-1-5-32-544",
-            "S-1-5-32-548",
-            "S-1-5-32-549",
-            "S-1-5-32-551",
-        ):
+        if sid in DEFAULT_PRIVILEGED_SIDS:
             return True
 
         if self.domain_sid:
