@@ -1,4 +1,3 @@
-
 from impacket.ldap import ldaptypes
 from impacket.ldap.ldapasn1 import SDFlagsControl, SimplePagedResultsControl
 from impacket.uuid import bin_to_string
