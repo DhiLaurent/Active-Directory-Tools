@@ -12,5 +12,5 @@
 
 ### Fix
 
-- Adicionar uma cor no módulos gpocreators para grupos que não sejam privilegiados built-in
+- Adicionar uma cor no módulos gpocreators para facilitar a visualização dos Principals
 - Remover objetos built-in de finds do módulo de gplinkpermissions
