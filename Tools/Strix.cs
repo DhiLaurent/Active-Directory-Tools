@@ -421,6 +421,12 @@ namespace Strix
                                     if (adRule.AccessControlType != AccessControlType.Allow) continue;
 
                                     string accessorSid = adRule.IdentityReference.Value;
+                                    string accessorName = ResolveSidToName(accessorSid);
+
+                                    if (accessorName != null &&
+                                        (accessorName.Contains("Exchange Trusted Subsystem") ||
+                                         accessorName.Contains("Organization Management")))
+                                        continue;
                                     if (accessorSid == targetSid || accessorSid == "S-1-5-10") continue;
 
                                     if (accessorSid == "S-1-5-18" ||
@@ -443,7 +449,6 @@ namespace Strix
 
                                     if (isDangerous)
                                     {
-                                        string accessorName = ResolveSidToName(accessorSid);
                                         string msg = String.Format("    [!] ACL Perigosa Explicita! Alvo: {0} <-- Permissao: [{1}] concedida para: {2} ({3})",
                                             targetName, rights, accessorName, accessorSid);
 
