@@ -9,7 +9,7 @@
 - Implementar adição/remoção de um usuário a um grupo
 - Enumeração MSSQL
 - ADCS (?)
-- gMSA
+- gMSA (?)
 - LAPS (?)
 
 
