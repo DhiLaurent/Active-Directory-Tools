@@ -1056,6 +1056,10 @@ namespace Strix
                                     continue;
 
                                 string principal = ResolveSidToName(sid);
+                                if (principal.EndsWith("\\Organization Management", StringComparison.OrdinalIgnoreCase) ||
+                                    principal.EndsWith("\\Exchange Trusted Subsystem", StringComparison.OrdinalIgnoreCase) ||
+                                    principal.EndsWith("\\Exchange Windows Permissions", StringComparison.OrdinalIgnoreCase))
+                                    continue;
                                 string category = "";
 
                                 if (directWrite)
