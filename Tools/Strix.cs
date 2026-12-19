@@ -1190,7 +1190,7 @@ namespace Strix
                             "    [{0}] Permissao relevante no container de GPO",
                             ace.AccessControlType == AccessControlType.Allow ? "!" : "-");
 
-                        Console.WriteLine("        Principal: {0}", principal);
+                        PrintColored("        Principal: " + principal, GetPrincipalColor(sid));
                         Console.WriteLine("        SID: {0}", sid);
                         Console.WriteLine("        Container: CN=Policies,CN=System");
                         Console.WriteLine("        DN: {0}", policiesDN);
@@ -1331,7 +1331,43 @@ namespace Strix
 
             return names;
         }
+        private static ConsoleColor GetPrincipalColor(string sid)
+        {
+            if (sid == "S-1-5-18" ||
+                sid == "S-1-5-19" ||
+                sid == "S-1-5-20" ||
+                sid.StartsWith("S-1-5-32-"))
+                return ConsoleColor.DarkGray;
 
+            string[] privilegedRids = { "-512", "-516", "-518", "-519", "-520" };
+
+            foreach (string rid in privilegedRids)
+            {
+                if (sid.EndsWith(rid, StringComparison.OrdinalIgnoreCase))
+                    return ConsoleColor.Yellow;
+            }
+
+            try
+            {
+                using (DirectoryEntry objectEntry = new DirectoryEntry("LDAP://<SID=" + sid + ">"))
+                {
+                    string objectClass = objectEntry.SchemaClassName;
+
+                    if (String.Equals(objectClass, "user", StringComparison.OrdinalIgnoreCase))
+                        return ConsoleColor.Red;
+
+                    if (String.Equals(objectClass, "group", StringComparison.OrdinalIgnoreCase))
+                        return ConsoleColor.Cyan;
+                }
+            }
+            catch
+            {
+            }
+
+            return ConsoleColor.Gray;
+        }
+
+        
         private static void EnumerateGpoScopes(
             string defaultNC,
             string configurationNC,
