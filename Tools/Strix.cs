@@ -202,7 +202,7 @@ namespace Strix
 
         public static void EnumDomainUsers()
         {
-            PrintColored("[*] Executando enumeracao cirurgica de usuarios...", ConsoleColor.Yellow);
+            PrintColored("[*] Executando enumeracao...", ConsoleColor.Yellow);
             try
             {
                 using (DirectorySearcher searcher = new DirectorySearcher())
@@ -600,7 +600,7 @@ namespace Strix
 
         public static void FindDelegations()
         {
-            PrintColored("[*] Mapeando configuracoes de Delegacao com profundidade cirurgica...", ConsoleColor.Yellow);
+            PrintColored("[*] Mapeando configuracoes de Delegacao...", ConsoleColor.Yellow);
             try
             {
                 // 1. Unconstrained Delegation
