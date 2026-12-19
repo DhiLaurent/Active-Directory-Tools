@@ -13,4 +13,4 @@
 ### Fix
 
 ✅ Adicionar uma cor no módulo gpocreators para facilitar a visualização dos Principals
-- Remover objetos built-in de finds do módulo de gplinkpermissions
+✅ Remover objetos built-in de finds do módulo de gplinkpermissions
