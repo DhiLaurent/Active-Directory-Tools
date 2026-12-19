@@ -574,6 +574,29 @@ namespace Strix
                 PrintColored(String.Format("[-] Erro ao buscar alvos AS-REP: {0}", ex.Message), ConsoleColor.Red);
             }
         }
+        
+        private static string GetPrincipalType(string sid)
+        {
+            try
+            {
+                using (DirectoryEntry entry = new DirectoryEntry("LDAP://<SID=" + sid + ">"))
+                {
+                    string objectClass = entry.SchemaClassName;
+
+                    if (String.Equals(objectClass, "user", StringComparison.OrdinalIgnoreCase))
+                        return "User";
+
+                    if (String.Equals(objectClass, "computer", StringComparison.OrdinalIgnoreCase))
+                        return "Computer";
+
+                    if (String.Equals(objectClass, "group", StringComparison.OrdinalIgnoreCase))
+                        return "Group";
+                }
+            }
+            catch { }
+
+            return "Unknown";
+        }
 
         public static void FindDelegations()
         {
@@ -659,9 +682,10 @@ namespace Strix
                                     {
                                         SecurityIdentifier accessorSid = commonAce.SecurityIdentifier;
                                         string accessorName = ResolveSidToName(accessorSid.Value);
+                                        string accessorType = GetPrincipalType(accessorSid.Value);
 
-                                        Console.WriteLine(String.Format("        └── Concedido para: {0} ({1})",
-                                            accessorName, accessorSid.Value));
+                                        Console.WriteLine(String.Format("        └── Concedido para: {0} [{1}] ({2})",
+                                            accessorName, accessorType, accessorSid.Value));
                                     }
                                 }
                             }
