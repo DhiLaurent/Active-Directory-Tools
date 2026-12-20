@@ -577,8 +577,12 @@ namespace Strix
                                     (ownerName != null &&
                                      (ownerName.Contains("Exchange Trusted Subsystem") ||
                                       ownerName.Contains("Organization Management")));
-        
-                                if (!hasOwnerRightsAce &&
+
+                                bool isHealthMailbox = targetName.StartsWith(
+                                    "HealthMailbox", StringComparison.OrdinalIgnoreCase);
+                                
+                                if (!isHealthMailbox &&
+                                    !hasOwnerRightsAce &&
                                     !hasExplicitWriteDacl &&
                                     !privilegedOwner &&
                                     ownerName != null)
