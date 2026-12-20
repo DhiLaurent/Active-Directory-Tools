@@ -1,0 +1,6 @@
+/target:exe
+/reference:System.dll
+/reference:System.Core.dll
+/reference:System.DirectoryServices.dll
+/reference:System.DirectoryServices.AccountManagement.dll
+Strix.cs
