@@ -400,20 +400,21 @@ namespace Strix
             }
         }
 
+
         public static void FindInterestingACLs()
         {
             PrintColored("[*] Analisando DACLs explicitas em busca de caminhos reais de escalonamento...", ConsoleColor.Yellow);
             try
             {
                 string currentDomainSid = GetCurrentDomainSid();
-
+        
                 using (DirectorySearcher searcher = new DirectorySearcher())
                 {
                     searcher.Filter = "(|(objectCategory=person)(objectCategory=computer)(objectCategory=group))";
                     searcher.PropertiesToLoad.Add("sAMAccountName");
                     searcher.PropertiesToLoad.Add("objectSid");
                     searcher.PageSize = 250;
-
+        
                     int findings = 0;
                     foreach (SearchResult result in searcher.FindAll())
                     {
@@ -426,10 +427,10 @@ namespace Strix
                                 byte[] targetSidBytes = (byte[])result.Properties["objectSid"][0];
                                 targetSid = new SecurityIdentifier(targetSidBytes, 0).Value;
                             }
-
+        
                             DirectoryEntry entry = result.GetDirectoryEntry();
                             AuthorizationRuleCollection rules = entry.ObjectSecurity.GetAccessRules(true, true, typeof(SecurityIdentifier));
-
+        
                             foreach (AuthorizationRule rule in rules)
                             {
                                 ActiveDirectoryAccessRule adRule = rule as ActiveDirectoryAccessRule;
@@ -437,16 +438,16 @@ namespace Strix
                                 {
                                     if (adRule.IsInherited) continue;
                                     if (adRule.AccessControlType != AccessControlType.Allow) continue;
-
+        
                                     string accessorSid = adRule.IdentityReference.Value;
                                     string accessorName = ResolveSidToName(accessorSid);
-
+        
                                     if (accessorName != null &&
                                         (accessorName.Contains("Exchange Trusted Subsystem") ||
                                          accessorName.Contains("Organization Management")))
                                         continue;
                                     if (accessorSid == targetSid || accessorSid == "S-1-5-10") continue;
-
+        
                                     if (accessorSid == "S-1-5-18" ||
                                         accessorSid == "S-1-5-32-544" ||
                                         accessorSid.EndsWith("-512") ||
@@ -457,22 +458,77 @@ namespace Strix
                                     {
                                         continue;
                                     }
-
+        
                                     string rights = adRule.ActiveDirectoryRights.ToString();
                                     bool isDangerous = rights.Contains("GenericAll") ||
                                                        rights.Contains("GenericWrite") ||
                                                        rights.Contains("WriteDacl") ||
                                                        rights.Contains("WriteOwner") ||
                                                        rights.Contains("Self") && rights.Contains("WriteProperty");
-
+        
                                     if (isDangerous)
                                     {
                                         string msg = String.Format("    [!] ACL Perigosa Explicita! Alvo: {0} <-- Permissao: [{1}] concedida para: {2} ({3})",
                                             targetName, rights, accessorName, accessorSid);
-
+        
                                         Console.WriteLine(msg);
                                         findings++;
                                     }
+                                }
+                            }
+        
+                            SecurityIdentifier ownerSid = entry.ObjectSecurity.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        
+                            if (ownerSid != null && ownerSid.Value != targetSid)
+                            {
+                                bool hasOwnerRightsAce = false;
+                                bool hasExplicitWriteDacl = false;
+        
+                                foreach (AuthorizationRule ownerRule in rules)
+                                {
+                                    ActiveDirectoryAccessRule ownerAdRule = ownerRule as ActiveDirectoryAccessRule;
+        
+                                    if (ownerAdRule == null)
+                                        continue;
+        
+                                    string ruleSid = ownerAdRule.IdentityReference.Value;
+        
+                                    if (ruleSid == "S-1-3-4")
+                                        hasOwnerRightsAce = true;
+        
+                                    if (!ownerAdRule.IsInherited &&
+                                        ownerAdRule.AccessControlType == AccessControlType.Allow &&
+                                        ruleSid == ownerSid.Value &&
+                                        (ownerAdRule.ActiveDirectoryRights & ActiveDirectoryRights.WriteDacl) != 0)
+                                    {
+                                        hasExplicitWriteDacl = true;
+                                    }
+                                }
+        
+                                string ownerName = ResolveSidToName(ownerSid.Value);
+        
+                                bool privilegedOwner =
+                                    ownerSid.Value == "S-1-5-18" ||
+                                    ownerSid.Value == "S-1-5-32-544" ||
+                                    ownerSid.Value.EndsWith("-512") ||
+                                    ownerSid.Value.EndsWith("-519") ||
+                                    ownerSid.Value.EndsWith("-518") ||
+                                    ownerSid.Value.EndsWith("-544") ||
+                                    ownerSid.Value.EndsWith("-548") ||
+                                    (ownerName != null &&
+                                     (ownerName.Contains("Exchange Trusted Subsystem") ||
+                                      ownerName.Contains("Organization Management")));
+        
+                                if (!hasOwnerRightsAce &&
+                                    !hasExplicitWriteDacl &&
+                                    !privilegedOwner &&
+                                    ownerName != null)
+                                {
+                                    Console.WriteLine(String.Format(
+                                        "    [!] ACL Implicita! Alvo: {0} <-- Permissao: [WriteDacl] concedida para: {1} ({2}) (Owner)",
+                                        targetName, ownerName, ownerSid.Value));
+        
+                                    findings++;
                                 }
                             }
                         }
@@ -486,6 +542,7 @@ namespace Strix
                 PrintColored(String.Format("[-] Erro ao varrer ACLs: {0}", ex.Message), ConsoleColor.Red);
             }
         }
+
 
         public static void FindForeignPrincipals()
         {
