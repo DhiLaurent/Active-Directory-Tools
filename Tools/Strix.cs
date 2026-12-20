@@ -127,7 +127,7 @@ namespace Strix
             Console.WriteLine("    Strix.exe groupmembers \"Grupo\"");
             Console.WriteLine("    Strix.exe trust");
             Console.WriteLine("  ACLs & Relacionamentos:");
-            Console.WriteLine("    Strix.exe acls        (DACLs perigosas explicitas)");
+            Console.WriteLine("    Strix.exe acls        (ACEs perigosas explicitas)");
             Console.WriteLine("    Strix.exe foreign     (Foreign Principals em grupos)");
             Console.WriteLine("  Kerberos & Delegacoes:");
             Console.WriteLine("    Strix.exe kerberoast  (Contas alvo de Kerberoasting)");
@@ -140,11 +140,11 @@ namespace Strix
             Console.WriteLine("  GPOs (Group Policies):");
             Console.WriteLine("    Strix.exe gpos          (Listar todas as GPOs)");
             Console.WriteLine("    Strix.exe writeablegpos (GPOs com permissoes nao-padrao)");
-            Console.WriteLine("    Strix.exe gpolinks          (Onde as GPOs estao vinculadas)");
+            Console.WriteLine("    Strix.exe gpolinks          (Onde as GPOs estão vinculadas)");
             Console.WriteLine("    Strix.exe gplinkpermissions (Quem pode vincular GPOs)");
             Console.WriteLine("    Strix.exe gpocreators       (Quem pode criar GPOs)");
-            Console.WriteLine("    Strix.exe gpocreate <NomeDaGPO> [Dominio.local]");
-            Console.WriteLine("    Strix.exe gpocreatelink <GPO> <Dominio.local> <domain|ou|site> [NomeOuDN]");
+            Console.WriteLine("    Strix.exe gpocreate <NomeDaGPO> <Dominio.local> (Criar uma GPO)");
+            Console.WriteLine("    Strix.exe gpocreatelink <GPO> <Dominio.local> <domain|ou|site> <NomeOuDN>");
             Console.WriteLine("    Strix.exe gposcheduletask <GPO> \"<comando>\"");
 
         }
