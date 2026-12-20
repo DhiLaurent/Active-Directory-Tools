@@ -8,7 +8,7 @@
   ✅ Troca de senha de um usuário - setpassword  
   ✅ Implementar adição/remoção de um usuário a um grupo - addusergroup/removeusergroup  
   ✅ Escrever o próprio usuário como owner de um objeto - setowner
-  - Escreve/remover DACL de um usuário ao outro - FullControl) - addacl/removeacl
+  - Escreve/remover ACL de um usuário ao outro - FullControl) - addacl/removeacl
 - Implementar exploração de RBCD (rbcd)
 - Enumeração MSSQL
 - ADCS (?)
