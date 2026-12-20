@@ -17,3 +17,5 @@
 
 ✅ Adicionar uma cor no módulo gpocreators para facilitar a visualização dos Principals  
 ✅ Remover objetos built-in de finds do módulo de gplinkpermissions
+
+```C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe  @Strix.rsp```
