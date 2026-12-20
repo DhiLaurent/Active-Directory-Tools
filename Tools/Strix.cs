@@ -76,6 +76,9 @@ namespace Strix
                 case "removeusergroup":
                     RemoveUserFromGroup(args);
                     break;
+                case "setowner":
+                    SetObjectOwner(args);
+                    break;
                 case "gpos":
                     FindGPOs();
                     break;
@@ -137,6 +140,7 @@ namespace Strix
             Console.WriteLine("    Strix.exe setpassword (Setar senha para uma conta)");
             Console.WriteLine("    Strix.exe addusergroup <usuario> <grupo> (Adicionar usuario a um grupo)");
             Console.WriteLine("    Strix.exe removeusergroup <usuario> <grupo> (Remover usuario de um grupo)");
+            Console.WriteLine("    Strix.exe setowner <dn|objeto> <Novo Owner> (Setar Novo owner para um objeto)");
             Console.WriteLine("  GPOs (Group Policies):");
             Console.WriteLine("    Strix.exe gpos          (Listar todas as GPOs)");
             Console.WriteLine("    Strix.exe writeablegpos (GPOs com permissoes nao-padrao)");
@@ -1718,7 +1722,7 @@ namespace Strix
 
                                 Console.WriteLine("[+] Usuário adicionado ao grupo com sucesso!");
                             }
-                            // Remover usuário
+
                             else
                             {
                                 if (!isMember)
@@ -1741,6 +1745,152 @@ namespace Strix
                 Console.WriteLine("[!] Permissões insuficientes para modificar o grupo.");
             }
             catch (PrincipalOperationException ex)
+            {
+                Console.WriteLine("[!] Erro no Active Directory: " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[!] Erro: " + ex.Message);
+            }
+        }
+
+        public static void SetObjectOwner(string[] args)
+        {
+            if (args.Length < 3)
+            {
+                Console.WriteLine("Uso: Strix.exe setowner <Target> <NewOwner>");
+                return;
+            }
+
+            string target = args[1];
+            string newOwner = args[2];
+
+            try
+            {
+                string targetDN = target;
+
+                if (!target.StartsWith("CN=", StringComparison.OrdinalIgnoreCase) &&
+                    !target.StartsWith("OU=", StringComparison.OrdinalIgnoreCase) &&
+                    !target.StartsWith("DC=", StringComparison.OrdinalIgnoreCase))
+                {
+                    using (DirectoryEntry root = new DirectoryEntry())
+                    using (DirectorySearcher searcher = new DirectorySearcher(root))
+                    {
+                        string escapedTarget = target.Replace("\\", "\\5c")
+                                                     .Replace("*", "\\2a")
+                                                     .Replace("(", "\\28")
+                                                     .Replace(")", "\\29")
+                                                     .Replace("\0", "\\00");
+
+                        searcher.Filter = "(|(sAMAccountName=" + escapedTarget +
+                                          ")(cn=" + escapedTarget + "))";
+
+                        searcher.SearchScope = SearchScope.Subtree;
+                        searcher.PageSize = 1000;
+                        searcher.PropertiesToLoad.Add("distinguishedName");
+                        searcher.PropertiesToLoad.Add("name");
+                        searcher.PropertiesToLoad.Add("objectClass");
+
+                        Console.WriteLine("[*] Procurando objeto: " + target);
+
+                        using (SearchResultCollection results = searcher.FindAll())
+                        {
+                            if (results.Count == 0)
+                            {
+                                Console.WriteLine("[!] Nenhum objeto encontrado.");
+                                return;
+                            }
+
+                            if (results.Count > 1)
+                            {
+                                Console.WriteLine("[!] Foram encontrados " + results.Count + " objetos:\n");
+
+                                foreach (SearchResult result in results)
+                                {
+                                    string dn = result.Properties["distinguishedname"][0].ToString();
+                                    string name = result.Properties["name"][0].ToString();
+
+                                    string type = "Object";
+
+                                    if (result.Properties["objectclass"].Contains("computer"))
+                                        type = "Computer";
+                                    else if (result.Properties["objectclass"].Contains("group"))
+                                        type = "Group";
+                                    else if (result.Properties["objectclass"].Contains("organizationalUnit"))
+                                        type = "OU";
+                                    else if (result.Properties["objectclass"].Contains("groupPolicyContainer"))
+                                        type = "GPO";
+                                    else if (result.Properties["objectclass"].Contains("user"))
+                                        type = "User";
+
+                                    Console.WriteLine("    Tipo: " + type);
+                                    Console.WriteLine("    Nome: " + name);
+                                    Console.WriteLine("    DN: " + dn + "\n");
+                                }
+
+                                Console.WriteLine("[!] Mais de um resultado. Informe o DN para continuar.");
+                                return;
+                            }
+
+                            targetDN = results[0].Properties["distinguishedname"][0].ToString();
+
+                            string objectName = results[0].Properties["name"][0].ToString();
+
+                            Console.WriteLine("[+] Objeto encontrado: " + objectName);
+                            Console.WriteLine("[*] DN: " + targetDN);
+                        }
+                    }
+                }
+
+                using (DirectoryEntry entry = new DirectoryEntry("LDAP://" + targetDN))
+                {
+                    ActiveDirectorySecurity security = entry.ObjectSecurity;
+
+                    Console.WriteLine("[*] Proprietário atual: " +
+                        security.GetOwner(typeof(NTAccount)));
+
+                    Console.WriteLine("[*] Novo proprietário solicitado: " + newOwner);
+
+                    NTAccount ownerAccount;
+
+                    if (newOwner.Contains("\\"))
+                    {
+                        string[] parts = newOwner.Split('\\');
+
+                        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
+                        {
+                            Console.WriteLine("[!] Formato de proprietário inválido.");
+                            return;
+                        }
+
+                        ownerAccount = new NTAccount(parts[0], parts[1]);
+                    }
+                    else
+                    {
+                        ownerAccount = new NTAccount(newOwner);
+                    }
+
+                    security.SetOwner(ownerAccount);
+
+                    entry.ObjectSecurity = security;
+                    entry.CommitChanges();
+
+                    ActiveDirectorySecurity updatedSecurity = entry.ObjectSecurity;
+
+                    Console.WriteLine("[+] Proprietário alterado com sucesso.");
+                    Console.WriteLine("[+] Novo proprietário: " +
+                        updatedSecurity.GetOwner(typeof(NTAccount)));
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("[!] Permissão insuficiente para alterar o proprietário.");
+            }
+            catch (IdentityNotMappedException)
+            {
+                Console.WriteLine("[!] Não foi possível localizar a conta informada.");
+            }
+            catch (DirectoryServicesCOMException ex)
             {
                 Console.WriteLine("[!] Erro no Active Directory: " + ex.Message);
             }
