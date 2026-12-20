@@ -68,10 +68,13 @@ namespace Strix
                     FindDelegations();
                     break;
                 case "setpassword":
-                    if (args.Length >= 3)
-                        SetNewPassword(args);
-                    else
-                        Console.WriteLine("[-] Usage: Strix.exe setpassword <username> <new-password>");
+                    SetNewPassword(args);
+                    break;
+                case "addusergroup":
+                    AddUserToGroup(args);
+                    break;
+                case "removeusergroup":
+                    RemoveUserFromGroup(args);
                     break;
                 case "gpos":
                     FindGPOs();
@@ -132,6 +135,8 @@ namespace Strix
             Console.WriteLine("    Strix.exe delegations (Unconstrained, Constrained, RBCD)");
             Console.WriteLine("  Exploração de ACLs:");
             Console.WriteLine("    Strix.exe setpassword (Setar senha para uma conta)");
+            Console.WriteLine("    Strix.exe addusergroup     (Adicionar usuario a um grupo)");
+            Console.WriteLine("    Strix.exe removeusergroup  (Remover usuario de um grupo)");
             Console.WriteLine("  GPOs (Group Policies):");
             Console.WriteLine("    Strix.exe gpos          (Listar todas as GPOs)");
             Console.WriteLine("    Strix.exe writeablegpos (GPOs com permissoes nao-padrao)");
@@ -1563,13 +1568,12 @@ namespace Strix
             }
         }
 
-
         public static void SetNewPassword(string[] args)
         {
             if (args.Length < 3)
             {
                 Console.WriteLine(
-                    "Usage: Strix.exe setpassword <username> <new-password>"
+                    "Usage: Strix.exe setpassword <Usuário> <Nova Senha>"
                 );
                 return;
             }
@@ -1635,6 +1639,114 @@ namespace Strix
                 Console.WriteLine(
                     "[!] Error: " + ex.Message
                 );
+            }
+        }
+
+        public static void AddUserToGroup(string[] args)
+        {
+            if (args.Length < 3)
+            {
+                Console.WriteLine("Uso: Strix.exe addusergroup <usuario> <grupo>");
+                return;
+            }
+
+            Console.WriteLine("[*] Verificando associação do usuário ao grupo...");
+
+            CheckUserGroup(args[1], args[2], true);
+        }
+
+        public static void RemoveUserFromGroup(string[] args)
+        {
+            if (args.Length < 3)
+            {
+                Console.WriteLine("Uso: Strix.exe removeusergroup <usuario> <grupo>");
+                return;
+            }
+
+            Console.WriteLine("[*] Verificando associação do usuário ao grupo...");
+
+            CheckUserGroup(args[1], args[2], false);
+        }
+
+        public static void CheckUserGroup(
+            string username,
+            string groupName,
+            bool adding)
+        {
+            try
+            {
+                using (PrincipalContext context =
+                    new PrincipalContext(ContextType.Domain))
+                {
+                    using (UserPrincipal user =
+                        UserPrincipal.FindByIdentity(context, username))
+                    {
+                        if (user == null)
+                        {
+                            Console.WriteLine("[-] Usuário não encontrado: " + username);
+                            return;
+                        }
+
+                        using (GroupPrincipal group =
+                            GroupPrincipal.FindByIdentity(context, groupName))
+                        {
+                            if (group == null)
+                            {
+                                Console.WriteLine("[-] Grupo não encontrado: " + groupName);
+                                return;
+                            }
+
+                            bool isMember = group.Members.Contains(user);
+
+                            Console.WriteLine("[+] Usuário: " + user.SamAccountName);
+                            Console.WriteLine("[+] Grupo: " + group.SamAccountName);
+
+                            Console.WriteLine("[*] Associação direta: " +
+                                (isMember ? "Associado" : "Não associado"));
+
+
+                            if (adding)
+                            {
+                                if (isMember)
+                                {
+                                    Console.WriteLine("[*] Usuário já pertence ao grupo.");
+                                    return;
+                                }
+
+                                group.Members.Add(user);
+                                group.Save();
+
+                                Console.WriteLine("[+] Usuário adicionado ao grupo com sucesso!");
+                            }
+                            // Remover usuário
+                            else
+                            {
+                                if (!isMember)
+                                {
+                                    Console.WriteLine("[*] Usuário não pertence ao grupo.");
+                                    return;
+                                }
+
+                                group.Members.Remove(user);
+                                group.Save();
+
+                                Console.WriteLine("[+] Usuário removido do grupo com sucesso!");
+                            }
+                        }
+                    }
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("[!] Permissões insuficientes para modificar o grupo.");
+            }
+            catch (PrincipalOperationException ex)
+            {
+                Console.WriteLine("[!] Erro no Active Directory: " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[!] Erro: " + ex.Message);
             }
         }
 
