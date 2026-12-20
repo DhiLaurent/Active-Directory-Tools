@@ -135,8 +135,8 @@ namespace Strix
             Console.WriteLine("    Strix.exe delegations (Unconstrained, Constrained, RBCD)");
             Console.WriteLine("  Exploração de ACLs:");
             Console.WriteLine("    Strix.exe setpassword (Setar senha para uma conta)");
-            Console.WriteLine("    Strix.exe addusergroup     (Adicionar usuario a um grupo)");
-            Console.WriteLine("    Strix.exe removeusergroup  (Remover usuario de um grupo)");
+            Console.WriteLine("    Strix.exe addusergroup <usuario> <grupo> (Adicionar usuario a um grupo)");
+            Console.WriteLine("    Strix.exe removeusergroup <usuario> <grupo> (Remover usuario de um grupo)");
             Console.WriteLine("  GPOs (Group Policies):");
             Console.WriteLine("    Strix.exe gpos          (Listar todas as GPOs)");
             Console.WriteLine("    Strix.exe writeablegpos (GPOs com permissoes nao-padrao)");
