@@ -1842,33 +1842,35 @@ namespace Strix
                     }
                 }
 
+                NTAccount ownerAccount;
+
+                if (newOwner.Contains("\\"))
+                {
+                    string[] parts = newOwner.Split('\\');
+
+                    if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
+                    {
+                        Console.WriteLine("[!] Formato de proprietário inválido.");
+                        return;
+                    }
+
+                    ownerAccount = new NTAccount(parts[0], parts[1]);
+                }
+                else
+                {
+                    ownerAccount = new NTAccount(newOwner);
+                }
+
                 using (DirectoryEntry entry = new DirectoryEntry("LDAP://" + targetDN))
                 {
+                    entry.Options.SecurityMasks = SecurityMasks.Owner;
+
                     ActiveDirectorySecurity security = entry.ObjectSecurity;
 
                     Console.WriteLine("[*] Proprietário atual: " +
                         security.GetOwner(typeof(NTAccount)));
 
                     Console.WriteLine("[*] Novo proprietário solicitado: " + newOwner);
-
-                    NTAccount ownerAccount;
-
-                    if (newOwner.Contains("\\"))
-                    {
-                        string[] parts = newOwner.Split('\\');
-
-                        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
-                        {
-                            Console.WriteLine("[!] Formato de proprietário inválido.");
-                            return;
-                        }
-
-                        ownerAccount = new NTAccount(parts[0], parts[1]);
-                    }
-                    else
-                    {
-                        ownerAccount = new NTAccount(newOwner);
-                    }
 
                     security.SetOwner(ownerAccount);
 
@@ -1882,9 +1884,10 @@ namespace Strix
                         updatedSecurity.GetOwner(typeof(NTAccount)));
                 }
             }
-            catch (UnauthorizedAccessException)
+            catch (UnauthorizedAccessException ex)
             {
                 Console.WriteLine("[!] Permissão insuficiente para alterar o proprietário.");
+                Console.WriteLine("[!] Detalhes: " + ex.Message);
             }
             catch (IdentityNotMappedException)
             {
@@ -1893,13 +1896,16 @@ namespace Strix
             catch (DirectoryServicesCOMException ex)
             {
                 Console.WriteLine("[!] Erro no Active Directory: " + ex.Message);
+                Console.WriteLine("[!] HRESULT: 0x" + ex.ErrorCode.ToString("X8"));
             }
             catch (Exception ex)
             {
                 Console.WriteLine("[!] Erro: " + ex.Message);
+                Console.WriteLine("[!] Tipo: " + ex.GetType().FullName);
+                Console.WriteLine("[!] HRESULT: 0x" + ex.HResult.ToString("X8"));
             }
         }
-
+        
         public static void CreateGPOLink(string[] args)
         {
             if (args.Length < 4 || args.Length > 5)
