@@ -4,7 +4,7 @@
 - Implementar exploração de Kerberoasting Roasting (?)
 - Implementar exploração de Shadow Credentials (shadowcredentials)
 - Adicionar Add-Self, ForceChangePassword e AllExtendedRights
-- Implementar exploração ACL
+- Implementar exploração ACL  
   ✅ Troca de senha de um usuário - setpassword
   - Escrever o próprio usuário como owner de um objeto - setowner
   - Escreve/remover DACL de um usuário ao outro - FullControl) - addacl/removeacl
