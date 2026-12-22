@@ -3,4 +3,5 @@
 /reference:System.Core.dll
 /reference:System.DirectoryServices.dll
 /reference:System.DirectoryServices.AccountManagement.dll
+/r:System.IdentityModel.dll
 Strix.cs
