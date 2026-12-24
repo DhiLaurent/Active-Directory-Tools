@@ -1191,7 +1191,7 @@ namespace Strix
             Console.WriteLine("    /domain:<domain>      Especificar o domínio");
             Console.WriteLine("    /dc:<hostname>        Especificar um Domain Controler");
             Console.WriteLine("    /ou:<DN>              Especificar um DN base de pesquisa");
-            Console.WriteLine("    /stats                Modo de reconhecimento.");
+            Console.WriteLine("    /stats                Apenas enumerar alvos");
             Console.WriteLine("    /simple               Exibir apenas o hash");
             Console.WriteLine("    /outfile:<path>       Salvar hashes em um arquivo");
             Console.WriteLine("    /delay:<ms>           Delay entre as requisições para cada conta");
