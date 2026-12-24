@@ -506,6 +506,17 @@ namespace Strix
                                 
                                     findings++;
                                 }
+                                
+                                if (adRule.ActiveDirectoryRights == ActiveDirectoryRights.ExtendedRight &&
+                                    adRule.ObjectType == Guid.Empty)
+                                {
+                                    Console.WriteLine(String.Format(
+                                        "    [!] ACL Perigosa Explicita! Alvo: {0} <-- Permissao: [AllExtendedRights] concedida para: {1} ({2})",
+                                        targetName, accessorName, accessorSid));
+                                
+                                    findings++;
+                                }
+                                
                                 bool isDangerous =
                                     rights.Contains("GenericAll") ||
                                     rights.Contains("GenericWrite") ||
