@@ -597,6 +597,14 @@ namespace Strix
 
                                 bool isHealthMailbox = targetName.StartsWith(
                                     "HealthMailbox", StringComparison.OrdinalIgnoreCase);
+                                if (!isHealthMailbox && !privilegedOwner && ownerName != null)
+                                {
+                                    Console.WriteLine(String.Format(
+                                        "    [!] ACL Implicita! Alvo: {0} <-- Permissao: [Owns] concedida para: {1} ({2})",
+                                        targetName, ownerName, ownerSid.Value));
+                                
+                                    findings++;
+                                }
                                 
                                 if (!isHealthMailbox &&
                                     !hasOwnerRightsAce &&
