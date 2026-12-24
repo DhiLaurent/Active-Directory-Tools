@@ -1,6 +1,6 @@
 ### ToDo
 
-- Implementar exploração de AS-REP Roasting (?)
+- Implementar exploração de AS-REP Roasting (?)  
 ✅ Implementar exploração de Kerberoasting  
 - Implementar exploração de Shadow Credentials (shadowcredentials)
 - Adicionar ✅ Owner, ✅ Add-Self (Self-Membership), ✅ Add anyone to group (Write Members), ForceChangePassword e AllExtendedRights no módulo de enumeração de ACLs
