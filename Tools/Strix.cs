@@ -87,6 +87,12 @@ namespace Strix
                 case "setowner":
                     SetObjectOwner(args);
                     break;
+                case "addacl":
+                    AddACL(args);
+                    break;
+                case "removeacl":
+                    RemoveACL(args);
+                    break;
                 case "gpos":
                     FindGPOs();
                     break;
@@ -151,6 +157,8 @@ namespace Strix
             Console.WriteLine("    Strix.exe addusergroup <usuario> <grupo> (Adicionar usuario a um grupo)");
             Console.WriteLine("    Strix.exe removeusergroup <usuario> <grupo> (Remover usuario de um grupo)");
             Console.WriteLine("    Strix.exe setowner <dn|objeto> <Novo Owner> (Setar Novo owner para um objeto)");
+            Console.WriteLine("    Strix.exe addacl <Usuário alvo> <Usuário> <Permissão> (Adicionar permissão ACL)");
+            Console.WriteLine("    Strix.exe removeacl <Usuário alvo> <Usuário> <Permissão> (Remover permissão ACL)");
             Console.WriteLine("  GPOs (Group Policies):");
             Console.WriteLine("    Strix.exe gpos          (Listar todas as GPOs)");
             Console.WriteLine("    Strix.exe writeablegpos (GPOs com permissoes nao-padrão)");
@@ -3214,7 +3222,337 @@ namespace Strix
                 Console.WriteLine("[!] HRESULT: 0x" + ex.HResult.ToString("X8"));
             }
         }
+
+        public static void AddACL(string[] args)
+        {
+
+            if (args == null || args.Length < 4)
+            {
+                Console.WriteLine("Uso: Strix.exe addacl <Usuário alvo> <Usuário> <Permissão>");
+                Console.WriteLine();
+                Console.WriteLine("Permissões disponiveis:");
+                Console.WriteLine("  FullControl");
+                Console.WriteLine("  GenericAll");
+                Console.WriteLine("  GenericWrite");
+                Console.WriteLine("  WriteDACL");
+                Console.WriteLine("  WriteOwner");
+                Console.WriteLine("  ReadProperty");
+                Console.WriteLine("  WriteProperty");
+                Console.WriteLine("  Delete");
+                Console.WriteLine("  ExtendedRight");
+                Console.WriteLine();
+                Console.WriteLine("Exemplo: Strix.exe addacl jsmith r.cardoso GenericAll");
+                return;
+            }
+
+            string target = args[1];
+            string identity = args[2];
+            string permission = args[3];
+
+            try
+            {
+                string targetDN = ResolveACLTarget(target);
+                if (targetDN == null) return;
+
+                SecurityIdentifier sid = ResolveACLSid(identity);
+                if (sid == null) return;
+
+                ActiveDirectoryRights rights;
+                if (!ResolveACLPermission(permission, out rights)) return;
+
+                using (DirectoryEntry entry = new DirectoryEntry("LDAP://" + targetDN))
+                {
+                    entry.Options.SecurityMasks = SecurityMasks.Dacl;
+
+                    ActiveDirectorySecurity security = entry.ObjectSecurity;
+
+                    ActiveDirectoryAccessRule rule = new ActiveDirectoryAccessRule(
+                        sid,
+                        rights,
+                        AccessControlType.Allow,
+                        ActiveDirectorySecurityInheritance.All
+                    );
+
+                    security.AddAccessRule(rule);
+
+                    entry.ObjectSecurity = security;
+                    entry.CommitChanges();
+
+                    Console.WriteLine("[+] ACL adicionada com sucesso.");
+                    Console.WriteLine("[+] Target     : " + targetDN);
+                    Console.WriteLine("[+] Identity   : " + identity);
+                    Console.WriteLine("[+] SID        : " + sid);
+                    Console.WriteLine("[+] Permission : " + permission);
+                }
+            }
+            catch (IdentityNotMappedException)
+            {
+                Console.WriteLine("[!] Não foi possível localizar a identidade informada.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("[!] Permissão insuficiente para modificar a DACL.");
+            }
+            catch (DirectoryServicesCOMException ex)
+            {
+                Console.WriteLine("[!] Erro no Active Directory: " + ex.Message);
+                Console.WriteLine("[!] HRESULT: 0x" + ex.ErrorCode.ToString("X8"));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[!] Erro: " + ex.Message);
+                Console.WriteLine("[!] Tipo: " + ex.GetType().FullName);
+            }
+        }
+
+        public static void RemoveACL(string[] args)
+        {
+            if (args == null || args.Length < 4)
+            {
+                Console.WriteLine("Uso: Strix.exe removeacl <Usuário alvo> <Usuário> <Permissões>");
+                Console.WriteLine();
+                Console.WriteLine("Permissões disponiveis:");
+                Console.WriteLine("  FullControl");
+                Console.WriteLine("  GenericAll");
+                Console.WriteLine("  GenericWrite");
+                Console.WriteLine("  WriteDACL");
+                Console.WriteLine("  WriteOwner");
+                Console.WriteLine("  ReadProperty");
+                Console.WriteLine("  WriteProperty");
+                Console.WriteLine("  Delete");
+                Console.WriteLine("  ExtendedRight");
+                Console.WriteLine();
+                Console.WriteLine("Exemplo: Strix.exe removeacl jsmith r.cardoso GenericAll");
+                return;
+            }
         
+            string target = args[1];
+            string identity = args[2];
+            string permission = args[3];
+        
+            try
+            {
+                string targetDN = ResolveACLTarget(target);
+                if (targetDN == null) return;
+        
+                SecurityIdentifier sid = ResolveACLSid(identity);
+                if (sid == null) return;
+        
+                ActiveDirectoryRights rights;
+                if (!ResolveACLPermission(permission, out rights)) return;
+        
+                using (DirectoryEntry entry = new DirectoryEntry("LDAP://" + targetDN))
+                {
+                    entry.Options.SecurityMasks = SecurityMasks.Dacl;
+        
+                    ActiveDirectorySecurity security = entry.ObjectSecurity;
+        
+                    AuthorizationRuleCollection rules = security.GetAccessRules(
+                        true,
+                        false,
+                        typeof(SecurityIdentifier)
+                    );
+        
+                    ActiveDirectoryAccessRule foundRule = null;
+        
+                    foreach (ActiveDirectoryAccessRule existing in rules)
+                    {
+                        SecurityIdentifier existingSid = existing.IdentityReference as SecurityIdentifier;
+        
+                        if (existingSid != null &&
+                            existingSid.Equals(sid) &&
+                            existing.AccessControlType == AccessControlType.Allow &&
+                            existing.ActiveDirectoryRights == rights &&
+                            !existing.IsInherited)
+                        {
+                            foundRule = existing;
+                            break;
+                        }
+                    }
+        
+                    if (foundRule == null)
+                    {
+                        Console.WriteLine("[!] Nenhuma ACE explícita correspondente encontrada.");
+                        return;
+                    }
+        
+                    security.RemoveAccessRuleSpecific(foundRule);
+        
+                    entry.ObjectSecurity = security;
+                    entry.CommitChanges();
+        
+                    entry.RefreshCache(new string[] { "nTSecurityDescriptor" });
+        
+                    ActiveDirectorySecurity updatedSecurity = entry.ObjectSecurity;
+        
+                    AuthorizationRuleCollection updatedRules = updatedSecurity.GetAccessRules(
+                        true,
+                        false,
+                        typeof(SecurityIdentifier)
+                    );
+        
+                    foreach (ActiveDirectoryAccessRule existing in updatedRules)
+                    {
+                        SecurityIdentifier existingSid = existing.IdentityReference as SecurityIdentifier;
+        
+                        if (existingSid != null &&
+                            existingSid.Equals(sid) &&
+                            existing.AccessControlType == AccessControlType.Allow &&
+                            existing.ActiveDirectoryRights == rights &&
+                            !existing.IsInherited)
+                        {
+                            Console.WriteLine("[!] A ACE ainda está presente após a tentativa de remoção.");
+                            return;
+                        }
+                    }
+        
+                    Console.WriteLine("[+] ACL removida com sucesso.");
+                    Console.WriteLine("[+] Target     : " + targetDN);
+                    Console.WriteLine("[+] Identity   : " + identity);
+                    Console.WriteLine("[+] SID        : " + sid);
+                    Console.WriteLine("[+] Permission : " + permission);
+                }
+            }
+            catch (IdentityNotMappedException)
+            {
+                Console.WriteLine("[!] Não foi possível localizar a identidade informada.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("[!] Permissão insuficiente para modificar a DACL.");
+            }
+            catch (DirectoryServicesCOMException ex)
+            {
+                Console.WriteLine("[!] Erro no Active Directory: " + ex.Message);
+                Console.WriteLine("[!] HRESULT: 0x" + ex.ErrorCode.ToString("X8"));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[!] Erro: " + ex.Message);
+                Console.WriteLine("[!] Tipo: " + ex.GetType().FullName);
+            }
+        }
+
+        private static string ResolveACLTarget(string target)
+        {
+            if (target.StartsWith("CN=", StringComparison.OrdinalIgnoreCase) ||
+                target.StartsWith("OU=", StringComparison.OrdinalIgnoreCase) ||
+                target.StartsWith("DC=", StringComparison.OrdinalIgnoreCase))
+                return target;
+
+            string escaped = target.Replace("\\", "\\5c")
+                .Replace("*", "\\2a")
+                .Replace("(", "\\28")
+                .Replace(")", "\\29")
+                .Replace("\0", "\\00");
+
+            using (DirectoryEntry root = new DirectoryEntry())
+            using (DirectorySearcher searcher = new DirectorySearcher(root))
+            {
+                searcher.Filter = "(|(sAMAccountName=" + escaped +
+                                  ")(cn=" + escaped + "))";
+
+                searcher.SearchScope = SearchScope.Subtree;
+                searcher.PageSize = 1000;
+                searcher.PropertiesToLoad.Add("distinguishedName");
+
+                Console.WriteLine("[*] Procurando objeto: " + target);
+
+                using (SearchResultCollection results = searcher.FindAll())
+                {
+                    if (results.Count == 0)
+                    {
+                        Console.WriteLine("[!] Objeto não encontrado.");
+                        return null;
+                    }
+
+                    if (results.Count > 1)
+                    {
+                        Console.WriteLine("[!] Mais de um objeto encontrado. Informe o DN.");
+                        return null;
+                    }
+
+                    string dn = results[0].Properties["distinguishedname"][0].ToString();
+
+                    Console.WriteLine("[+] Objeto encontrado: " + dn);
+                    return dn;
+                }
+            }
+        }
+
+        private static SecurityIdentifier ResolveACLSid(string identity)
+        {
+            NTAccount account;
+
+            if (identity.Contains("\\"))
+            {
+                string[] parts = identity.Split('\\');
+
+                if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
+                {
+                    Console.WriteLine("[!] Identidade inválida.");
+                    return null;
+                }
+
+                account = new NTAccount(parts[0], parts[1]);
+            }
+            else
+            {
+                account = new NTAccount(identity);
+            }
+
+            return (SecurityIdentifier)account.Translate(typeof(SecurityIdentifier));
+        }
+
+        private static bool ResolveACLPermission(
+            string permission,
+            out ActiveDirectoryRights rights)
+        {
+            rights = (ActiveDirectoryRights)0;
+
+            switch (permission.ToLowerInvariant())
+            {
+                case "fullcontrol":
+                case "genericall":
+                    rights = ActiveDirectoryRights.GenericAll;
+                    break;
+
+                case "genericwrite":
+                    rights = ActiveDirectoryRights.GenericWrite;
+                    break;
+
+                case "writedacl":
+                    rights = ActiveDirectoryRights.WriteDacl;
+                    break;
+
+                case "writeowner":
+                    rights = ActiveDirectoryRights.WriteOwner;
+                    break;
+
+                case "readproperty":
+                    rights = ActiveDirectoryRights.ReadProperty;
+                    break;
+
+                case "writeproperty":
+                    rights = ActiveDirectoryRights.WriteProperty;
+                    break;
+
+                case "delete":
+                    rights = ActiveDirectoryRights.Delete;
+                    break;
+
+                case "extendedright":
+                    rights = ActiveDirectoryRights.ExtendedRight;
+                    break;
+
+                default:
+                    Console.WriteLine("[!] Permissão desconhecida: " + permission);
+                    return false;
+            }
+
+            return true;
+        }
+
         public static void CreateGPOLink(string[] args)
         {
             if (args.Length < 4 || args.Length > 5)
