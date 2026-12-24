@@ -8,7 +8,7 @@
   ✅ Add-Self (Self-Membership)  
   ✅ Add anyone to group (Write Members)  
   ✅ ForceChangePassword  
-  AllExtendedRights  
+  ✅ AllExtendedRights  
 ✅ Implementar exploração ACL  
   ✅ Troca de senha de um usuário - setpassword  
   ✅ Implementar adição/remoção de um usuário a um grupo - addusergroup/removeusergroup  
