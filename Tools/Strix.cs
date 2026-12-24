@@ -435,6 +435,7 @@ namespace Strix
                     searcher.PageSize = 250;
         
                     int findings = 0;
+                    Guid forceChangePasswordGuid = new Guid("00299570-246d-11d0-a768-00aa006e0529");
         
                     foreach (SearchResult result in searcher.FindAll())
                     {
@@ -495,7 +496,16 @@ namespace Strix
                                 {
                                     continue;
                                 }
-        
+                                
+                                if ((adRule.ActiveDirectoryRights & ActiveDirectoryRights.ExtendedRight) != 0 &&
+                                    adRule.ObjectType == forceChangePasswordGuid)
+                                {
+                                    Console.WriteLine(String.Format(
+                                        "    [!] ACL Perigosa Explicita! Alvo: {0} <-- Permissao: [ForceChangePassword] concedida para: {1} ({2})",
+                                        targetName, accessorName, accessorSid));
+                                
+                                    findings++;
+                                }
                                 bool isDangerous =
                                     rights.Contains("GenericAll") ||
                                     rights.Contains("GenericWrite") ||
