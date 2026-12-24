@@ -8,7 +8,7 @@
   ✅ Add anyone to group (Write Members)  
   ForceChangePassword  
   AllExtendedRights  
-✅ Implementar exploração ACL  
+  ✅ Implementar exploração ACL  
   ✅ Troca de senha de um usuário - setpassword  
   ✅ Implementar adição/remoção de um usuário a um grupo - addusergroup/removeusergroup  
   ✅ Escrever o próprio usuário como owner de um objeto - setowner
