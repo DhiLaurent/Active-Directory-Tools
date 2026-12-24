@@ -2,11 +2,12 @@
 
 ✅ Implementar exploração de AS-REP Roasting  
 ✅ Implementar exploração de Kerberoasting  
-- Adicionar no módulo de enumeração de ACLs  
+✅Adicionar no módulo de enumeração de ACLs  
   ✅ Owner  
+  ✅ Own  
   ✅ Add-Self (Self-Membership)  
   ✅ Add anyone to group (Write Members)  
-  ForceChangePassword  
+  ✅ ForceChangePassword  
   AllExtendedRights  
 ✅ Implementar exploração ACL  
   ✅ Troca de senha de um usuário - setpassword  
